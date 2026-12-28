@@ -5,6 +5,7 @@ import app from '../dist/app.fn.js';
 import * as P from './pages.js';
 import * as A from './account.js';
 import { mailOn } from './mail.js';
+import { left, ours, payOn, spend, told } from './pay.js';
 import { DAY, LONG, NAME, clean, fail, json, now, random, same, sha, shown, today, tooMany, visitor } from './base.js';
 
 const EASY = '23456789abcdefghjkmnpqrstuvwxyz'; // no 0/o or 1/i/l, so a code can be read out or typed from paper
@@ -69,7 +70,7 @@ async function make(env, req, b, user) {
   for (let i = 0; i < (name ? 1 : 6); i++) {
     const code = name || random(i < 3 ? 5 : 7, EASY); if (C.reserved.includes(code)) continue;
     const r = await env.DB.prepare('INSERT INTO links (code, url, keyhash, created, expires, checked, owner) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (code) DO NOTHING RETURNING *').bind(code, u.href, hash, t, expires, t, user?.id || '').first();
-    if (r) return json({ ...shown(r), key });
+    if (r) return json({ ...shown(r), key, left: ours(r.url) ? null : user ? left(user) : 0 }); // null: never shows ads
   }
   return fail(name ? `The name “${name}” is taken. Try another.` : 'No free code was found. Try once more.', 409);
 }
@@ -137,6 +138,7 @@ async function admin(env, req, b) { // off until ADMIN_KEY is set in Cloudflare
 async function read(req) { try { if (Number(req.headers.get('content-length')) > 20000) return null; const b = JSON.parse((await req.text()).slice(0, 20000)); return b && typeof b === 'object' ? b : null; } catch { return null; } }
 
 async function api(env, req, url) {
+  if (url.pathname === '/api/razorpay' && req.method === 'POST') return told(env, req);
   const from = req.headers.get('origin'); if (from && new URL(from).host !== url.host) return fail('Not allowed from this site.', 403);
   const m = url.pathname.match(/^\/api\/links\/([^/]+)$/); if (m) { let code; try { code = decodeURIComponent(m[1]); } catch { return fail('Not found.', 404); } return ['GET', 'PATCH', 'DELETE'].includes(req.method) ? one(env, req, code, await A.session(env, req)) : fail('Not found.', 404); }
   const path = url.pathname, listing = path === '/api/links' && req.method === 'GET', me = path === '/api/me' && ['GET', 'PATCH', 'DELETE'].includes(req.method);
@@ -163,8 +165,11 @@ async function api(env, req, url) {
 /* ---- the short links ---- */
 const BOT = /(?<!cu)bot|crawl|spider|preview|facebookexternalhit|whatsapp|slurp|embed|curl|wget|python|headless|monitor/i;
 
+const person = req => { // not a bot, a link preview or a browser loading ahead
+  const ua = req.headers.get('user-agent') || ''; return req.method === 'GET' && !!ua && !BOT.test(ua) && !/prefetch|prerender/i.test(req.headers.get('sec-purpose') || req.headers.get('purpose') || '');
+};
 function count(env, req, code) {
-  const ua = req.headers.get('user-agent') || ''; if (req.method !== 'GET' || !ua || BOT.test(ua) || /prefetch|prerender/i.test(req.headers.get('sec-purpose') || req.headers.get('purpose') || '')) return;
+  const ua = req.headers.get('user-agent');
   let site = ''; try { site = new URL(req.headers.get('referer')).hostname.replace(/^www\./, '').slice(0, 60); } catch { /* opened directly */ }
   const device = /ipad|tablet|android(?!.*mobile)/i.test(ua) ? 'Tablet' : /mobi|iphone|android/i.test(ua) ? 'Phone' : 'Computer';
   return env.DB.prepare('INSERT INTO hits (code, day, country, device, site, n) VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1').bind(code, today(), String(req.cf?.country || '').slice(0, 2), device, site).run();
@@ -188,7 +193,13 @@ async function go(env, req, ctx, url) {
   if (l.expires && l.expires < now()) return html(P.stop('This link has ended', 'It was made to work for a limited time, and that time is over.'), 410, quiet);
   if (now() - l.checked > DAY) ctx.waitUntil(again(env, l));
   if (peek || l.reports >= C.reportsToWarn) return html(P.peek(l, !peek), 200, quiet);
-  const c = count(env, req, l.code); if (c) ctx.waitUntil(c);
+  if (person(req)) {
+    ctx.waitUntil(count(env, req, l.code));
+    if (!ours(l.url) && !await spend(env, l.owner)) { // free: a short page about the group's own sites comes first
+      const nonce = random(20, LONG), ads = [...C.house.ads]; while (ads.length > C.house.show) ads.splice(crypto.getRandomValues(new Uint8Array(1))[0] % ads.length, 1);
+      return html(P.ads(l, ads, nonce), 200, { ...quiet, 'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` });
+    }
+  }
   return new Response(null, { status: 302, headers: { location: l.url, ...quiet } });
 }
 
@@ -201,9 +212,9 @@ export default {
       if (url.host === C.short) return req.method === 'GET' || req.method === 'HEAD' ? await go(env, req, ctx, url) : fail('Not found.', 404);
       if (path.startsWith('/api/')) return await api(env, req, url);
       if (path === '/robots.txt') return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /links\nSitemap: https://${C.main}/sitemap.xml\n`);
-      if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'account', 'report', 'privacy', 'terms'].map(p => `<url><loc>https://${C.main}/${p}</loc></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
+      if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'ad-free', 'account', 'report', 'privacy', 'terms', 'refunds'].map(p => `<url><loc>https://${C.main}/${p}</loc></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
       const page = P.pages[path.length > 1 ? path.replace(/\/$/, '') : path];
-      if (page) { const user = await A.session(env, req); return html(P.dress(page, mailOn(env), user), 200, user && { 'cache-control': 'private, no-store' }); }
+      if (page) { const user = await A.session(env, req); return html(P.dress(page, mailOn(env), payOn(env), user), 200, user && { 'cache-control': 'private, no-store' }); }
       return html(P.stop('Page not found', 'Kurukku has no page at this address.'), 404);
     } catch (e) {
       console.error(JSON.stringify({ message: 'request failed', path, error: String(e?.message || e) }));

@@ -1,7 +1,7 @@
 // What runs in the visitor's browser.
-import { short as START } from './config.js';
+import { adFree as AD, short as START } from './shared.js';
 
-const $ = id => document.getElementById(id), { page, in: user, on } = document.body.dataset; // user is the signed-in email, or empty
+const $ = id => document.getElementById(id), { page, in: user, on, pay } = document.body.dataset; // user is the signed-in email, or empty
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const say = (text = '') => { $('err').textContent = text; };
 const num = n => Number(n).toLocaleString('en-IN');
@@ -67,6 +67,7 @@ function home() {
       made = await ask('/api/links', { body: { url: long, name: $('name').value, days: $('days').value } });
       const kept = made.key ? store.add(made.code, made.key) : true, short = bare(made.short);
       cap(made.code); $('got').textContent = short; $('to').textContent = 'Goes to ' + (bare(made.url).length > 90 ? bare(made.url).slice(0, 90) + '…' : bare(made.url)) + (kept ? '' : '. This browser is not saving data, so the link cannot be changed later.');
+      $('ads').replaceChildren(...made.left === null ? [] : made.left ? [`Opens straight away. ${num(made.left)} ad-free clicks left.`] : ['People see Njure Group\u2019s sites for 5 seconds first. ', el('a', { href: '/ad-free', textContent: `Skip that, ₹1 for ${AD.clicks} clicks` }), '.']);
       $('see').href = '/links#' + encodeURIComponent(made.code); $('see').hidden = !kept; f.hidden = true; $('done').hidden = false; $('qrbox').hidden = true; $('qr').setAttribute('aria-expanded', 'false'); $('got').focus({ preventScroll: true });
       steer({ n: bend.n, wide: 0 }); $('bends').textContent = `${num(long.length)} characters down to ${short.length}.`; $('fact').textContent = 'No bends left.';
     } catch (x) { say(x.message); (/name/i.test(x.message) && x.status === 409 ? $('name') : $('url')).focus(); }
@@ -184,10 +185,28 @@ async function me() {
   const out = which => async () => { try { await ask('/api/logout', { body: { which } }); if (which) me(); else goTo('/'); } catch (x) { say(x.message); } };
   const end = el('div', { className: 'panel', hidden: true }, el('p', { textContent: `This erases your account and ${d.links === 1 ? 'its link' : `all ${num(d.links)} of its links`}, with their clicks. The short links stop working everywhere, printed QR codes too. This cannot be undone.` }), el('p', {}, plain('Delete my account for good', async e => { e.currentTarget.disabled = true; try { await ask('/api/me', { method: 'DELETE' }); goTo('/'); } catch (x) { say(x.message); } })));
   if (!d.links) end.firstChild.textContent = 'This erases your account. This cannot be undone.';
-  box.replaceChildren(el('dl', { className: 'facts' }, ...row('Email', d.email), ...row('Links', num(d.links)), ...row('Clicks', num(d.clicks)), ...row('Since', day(d.created))), el('p', {}, el('a', { href: '/links', textContent: 'See your links' })), form,
+  if (d.left) end.firstChild.textContent += ` You also lose ${num(d.left)} ad-free clicks.`;
+  box.replaceChildren(el('dl', { className: 'facts' }, ...row('Email', d.email), ...row('Links', num(d.links)), ...row('Clicks', num(d.clicks)), ...row('Ad-free clicks', num(d.left)), ...row('Since', day(d.created))), el('p', {}, el('a', { href: '/links', textContent: 'See your links' }), ' ', el('a', { href: '/ad-free', textContent: 'Get ad-free clicks' })), form,
     el('h2', { className: 'sub', textContent: 'Signed in on' }), el('ul', { className: 'devices' }, ...d.devices.map(x => el('li', { textContent: `${x.device}, since ${day(x.created)}${x.here ? '. This device.' : ''}` }))),
     el('div', { className: 'acts' }, plain('Sign out', out()), d.devices.length > 1 ? plain('Sign out other devices', out('others')) : null),
     el('h2', { className: 'sub', textContent: 'Delete account' }), el('p', { className: 'dim', textContent: 'Erases your email, name and links.' }), plain('Delete account', () => { end.hidden = !end.hidden; }), end);
+}
+
+/* ---- ad-free clicks ---- */
+async function adfree() {
+  const box = $('buy'), put = (...k) => box.replaceChildren(...k);
+  if (!user) return put(on && pay ? el('p', {}, el('a', { href: '/account', textContent: 'Sign in' }), ' to buy, so the clicks are kept in your account.') : el('p', { textContent: 'Ad-free clicks are not on sale yet.' }));
+  let d; const load = async () => { try { d = await ask('/api/me', { method: 'GET' }); return true; } catch (x) { say(x.message); return false; } };
+  if (!await load()) return; const sum = el('p', { className: 'sums' }), tell = () => { sum.textContent = `${num(d.left)} ad-free clicks left`; }; tell();
+  if (!pay) return put(sum, el('p', { textContent: 'Ad-free clicks are not on sale yet.' }));
+  const many = el('input', { type: 'number', id: 'many', min: 1, max: AD.most, step: 1, value: 10, inputMode: 'numeric' }), get = el('p', { className: 'dim' }), go = el('button', { className: 'main' }), wait = el('p', { className: 'dim' });
+  const n = () => Math.min(AD.most, Math.max(1, Math.floor(many.value) || 1)), show = () => { get.textContent = `${num(n() * AD.clicks)} clicks`; go.textContent = `Pay ₹${num(n())}`; }; many.oninput = show; show();
+  const form = el('form', { className: 'box', noValidate: true, onsubmit: e => { e.preventDefault(); try { sessionStorage.setItem('left', d.left); } catch { /* only used to notice the change */ } goTo(`${AD.page}?packs=${n()}&kurukku_code=${d.id}`); } }, el('label', { htmlFor: 'many', textContent: 'Rupees to pay' }), el('div', { className: 'pays' }, ...AD.packs.map(p => plain('₹' + p, () => { many.value = p; show(); }))), many, get, go);
+  put(sum, wait, form, el('p', { className: 'dim', textContent: `Your Kurukku code is ${d.id}. It is filled in on the payment page for you.` }));
+  let old = null; try { old = sessionStorage.getItem('left'); } catch { /* no storage */ } if (old === null || d.left > +old) { if (old !== null) { wait.textContent = 'Payment received. Your links now open straight away.'; sessionStorage.removeItem('left'); } return; }
+  wait.textContent = 'If you have just paid, your clicks show here in a minute.';
+  for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 4000)); if (!await load()) return; if (d.left > +old) { tell(); wait.textContent = 'Payment received. Your links now open straight away.'; try { sessionStorage.removeItem('left'); } catch { /* no storage */ } return; } }
+  wait.textContent = `Paid, but no clicks yet? Write to info@njuregroup.in with your payment ID.`;
 }
 
 function report() {
@@ -204,5 +223,5 @@ function admin() {
   f.onsubmit = e => { e.preventDefault(); run('list'); };
 }
 
-({ home, links: mine, account: signIn, report, admin })[page]?.();
+({ home, links: mine, account: signIn, adfree, report, admin })[page]?.();
 addEventListener('hashchange', () => { if (page === 'links') mine(); });

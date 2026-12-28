@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node build.mjs",
     "deploy": "wrangler deploy",
-    "test": "node build.mjs && node test/run.mjs && node test/accounts.mjs"
+    "test": "node build.mjs && node test/run.mjs && node test/accounts.mjs && node test/ads.mjs"
   },
   "engines": {
     "node": ">=22"

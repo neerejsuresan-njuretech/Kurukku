@@ -28,6 +28,7 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px;pa
 .cap span{font-weight:600;font-size:17px}.cap output{font-weight:800;font-size:34px;letter-spacing:-.01em;overflow-wrap:anywhere;display:block;padding-top:4px}.cap output.long{font-size:23px}
 #make,#done{background:#f7f8f2;padding:20px 20px 24px;display:grid;gap:14px}.two{display:grid;grid-template-columns:1.6fr 1fr;gap:12px}#make .main{min-height:54px;font-size:19px}
 .got{font-size:clamp(19px,5.3vw,25px);font-weight:800;line-height:1.2;overflow-wrap:anywhere;user-select:all;outline:0}.to{color:var(--dim);overflow-wrap:anywhere;font-size:15px}
+.note{font-size:15px;border-top:2px solid #cfdcc0;padding-top:12px}.note:empty{display:none}.devices+p{max-width:60ch}.box+.dim{margin-top:14px}.pays{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 12px}
 #done .acts .main{flex:1 1 130px}.next{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 18px}.next a{padding:8px 0}
 .qr{display:grid;justify-items:start;gap:10px}.qr canvas{width:200px;height:200px;border:1px solid #cfdcc0;background:#fff}
 .road{text-align:center}.road svg{display:block;width:100%;max-width:460px;height:250px;margin:-26px auto 0;overflow:visible}#r1{fill:none;stroke:var(--road);stroke-width:19;stroke-linejoin:round}#r2{fill:none;stroke:var(--dash);stroke-width:2;stroke-dasharray:9 9}

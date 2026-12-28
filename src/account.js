@@ -1,6 +1,7 @@
 // Signing in with a code sent by email, the profile, and the list of links an account holds.
 import C from './config.js';
 import { mailOn, send } from './mail.js';
+import { left } from './pay.js';
 import { DAY, LONG, clean, fail, json, now, random, same, sha, shown, today, tooMany, visitor, NAME } from './base.js';
 
 const EMAIL = /^[a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}@(?=.{4,190}$)(?:[a-z0-9-]+\.)+[a-z]{2,24}$/;
@@ -10,7 +11,7 @@ const token = (env, req) => (req.headers.get('cookie') || '').split(/;\s*/).find
 
 export async function session(env, req) {
   const t = token(env, req); if (!/^[A-Za-z0-9]{40}$/.test(t)) return null;
-  return env.DB.prepare('SELECT u.id, u.email, u.name, u.created, s.id AS here FROM sessions s JOIN users u ON u.id = s.user WHERE s.id = ? AND s.expires > ?').bind(await sha(t), now()).first();
+  return env.DB.prepare('SELECT u.id, u.email, u.name, u.created, u.bought, u.used, s.id AS here FROM sessions s JOIN users u ON u.id = s.user WHERE s.id = ? AND s.expires > ?').bind(await sha(t), now()).first();
 }
 
 export async function login(env, req, b) {
@@ -50,7 +51,7 @@ export async function verify(env, req, b) {
   const t = now(), secret = random(40, LONG);
   const used = await env.DB.prepare('DELETE FROM codes WHERE email = ? AND hash = ? RETURNING email').bind(email, row.hash).first(); if (!used) return fail('That code no longer works. Ask for a new one.', 410);
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO users (id, email, name, created) VALUES (?, ?, '', ?) ON CONFLICT (email) DO NOTHING").bind(random(16, LONG), email, t),
+    env.DB.prepare("INSERT INTO users (id, email, name, created) VALUES (?, ?, '', ?) ON CONFLICT (email) DO NOTHING").bind(random(14, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'), email, t),
     env.DB.prepare('DELETE FROM sessions WHERE expires < ?').bind(t),
     env.DB.prepare('INSERT INTO sessions (id, user, device, created, expires) SELECT ?, id, ?, ?, ? FROM users WHERE email = ?').bind(await sha(secret), device(req.headers.get('user-agent') || ''), t, t + C.signedInDays * DAY, email),
   ]);
@@ -74,7 +75,7 @@ export async function profile(env, req, user, b) {
     env.DB.prepare('SELECT COUNT(*) AS links, (SELECT COALESCE(SUM(h.n), 0) FROM links l JOIN hits h ON h.code = l.code WHERE l.owner = ?1) AS clicks FROM links WHERE owner = ?1 AND state < 3').bind(user.id),
     env.DB.prepare('SELECT id, device, created FROM sessions WHERE user = ? AND expires > ? ORDER BY created DESC LIMIT 20').bind(user.id, now()),
   ]);
-  return json({ email: user.email, name: user.name, created: user.created, ...n.results[0], devices: s.results.map(x => ({ device: x.device, created: x.created, here: x.id === user.here })) });
+  return json({ id: user.id, left: left(user), email: user.email, name: user.name, created: user.created, ...n.results[0], devices: s.results.map(x => ({ device: x.device, created: x.created, here: x.id === user.here })) });
 }
 
 export async function list(env, user, url) { // 40 links at a time, with a picture of all of them on the first page

@@ -5,10 +5,11 @@ Website: https://kurukku.njuregroup.in. Short links: https://k.njuregroup.in/nam
 
 ## Change something
 
-- **Limits, email, reserved names, how long links last:** `src/config.js`
+- **Limits, email, reserved names, how long links last, the ads:** `src/config.js`
+- **Short address, ad-free price:** `src/shared.js`
 - **Words and pages:** `src/pages.js`
 - **Looks:** `src/app.css`. **What runs in the browser:** `src/app.js`
-- **Links, counts, reports, checks:** `src/worker.js`. **Accounts:** `src/account.js`. **Sending email:** `src/mail.js`
+- **Links, counts, reports, checks:** `src/worker.js`. **Accounts:** `src/account.js`. **Sending email:** `src/mail.js`. **Payments:** `src/pay.js`
 
 ## Run and publish
 
@@ -37,6 +38,22 @@ At most 300 codes are sent in a day (`mailsPerDay` in `src/config.js`), so the m
 Links made while signed in belong to the account and have no private key. Links made without an account stay in the browser until
 the person adds them.
 
+## Ads and ad-free clicks
+
+A free link shows three of Njure Group's sites for 5 seconds, then opens (`house` in `src/config.js`). Bots and link previews go
+straight through, and so do links to njuregroup.in sites. ₹1 buys an account 100 clicks that skip the page.
+
+Buyers pay on a Razorpay **payment page** at `https://pages.razorpay.com/kurukku` (`src/shared.js`). Razorpay then calls
+`https://kurukku.njuregroup.in/api/razorpay`, and the clicks appear in the account. No Razorpay API keys are used.
+
+- The page needs a price field named **Packs** at ₹1 with quantity, and a required text field named **Kurukku code**.
+  Kurukku fills both in through the link. Do not rename them.
+- In Razorpay: Account & Settings, Webhooks. URL `https://kurukku.njuregroup.in/api/razorpay`, events `payment.captured` and
+  `refund.processed`, and a secret of your choice. In Cloudflare, add the same value to kurukku as a **Secret** named
+  `RAZORPAY_WEBHOOK_SECRET`. Never put it in this repository.
+- The ad-free page says "not on sale yet" until that secret and the sign-in mailbox are both set.
+- To refund unused clicks, refund ₹1 for each 100 in Razorpay. The balance is corrected by itself.
+
 ## Admin page
 
 `/admin` lists reported links first and can pause any link. It is off until you add a key:
@@ -53,8 +70,8 @@ value of 12 characters or more. Never put it in this repository.
 ## Cost
 
 It runs on Cloudflare's free plan: 100,000 Worker requests a day, shared by all Workers on the account.
-Every opened short link is one request and writes one row to the D1 database `kurukku`
-(tables in `schema.sql`, then `accounts.sql`; they already exist on the live database).
+Every opened short link is one request and writes one or two rows to the D1 database `kurukku`
+(tables in `schema.sql`, then `accounts.sql` and `ads.sql`; they already exist on the live database).
 
 ## Libraries
 
