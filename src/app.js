@@ -1,7 +1,7 @@
 // What runs in the visitor's browser.
 import { short as START } from './config.js';
 
-const $ = id => document.getElementById(id), page = document.body.dataset.page;
+const $ = id => document.getElementById(id), { page, in: user, on } = document.body.dataset; // user is the signed-in email, or empty
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const say = (text = '') => { $('err').textContent = text; };
 const num = n => Number(n).toLocaleString('en-IN');
@@ -65,7 +65,7 @@ function home() {
     e.preventDefault(); say(); const b = f.querySelector('.main'), long = $('url').value.trim(); b.disabled = true; b.textContent = 'Shortening';
     try {
       made = await ask('/api/links', { body: { url: long, name: $('name').value, days: $('days').value } });
-      const kept = store.add(made.code, made.key), short = bare(made.short);
+      const kept = made.key ? store.add(made.code, made.key) : true, short = bare(made.short);
       cap(made.code); $('got').textContent = short; $('to').textContent = 'Goes to ' + (bare(made.url).length > 90 ? bare(made.url).slice(0, 90) + '…' : bare(made.url)) + (kept ? '' : '. This browser is not saving data, so the link cannot be changed later.');
       $('see').href = '/links#' + encodeURIComponent(made.code); $('see').hidden = !kept; f.hidden = true; $('done').hidden = false; $('qrbox').hidden = true; $('qr').setAttribute('aria-expanded', 'false'); $('got').focus({ preventScroll: true });
       steer({ n: bend.n, wide: 0 }); $('bends').textContent = `${num(long.length)} characters down to ${short.length}.`; $('fact').textContent = 'No bends left.';
@@ -114,22 +114,80 @@ function item(l, key) {
     f.onsubmit = async e => { e.preventDefault(); err.textContent = ''; ok.disabled = true; try { l = { ...l, ...await ask('/api/links/' + encodeURIComponent(l.code), { method: 'PATCH', key, body: { url: input.value } }) }; about(); panel.replaceChildren(el('p', { textContent: 'Saved. The short link goes to the new address from now on.' })); open = null; } catch (x) { err.textContent = x.message; ok.disabled = false; } }; return [f];
   });
   const secret = show('secret', async () => { const url = `${location.origin}/links#${encodeURIComponent(l.code)}.${key}`; const b = btn('Copy private link', () => copy(url, b)); return [el('p', { textContent: 'Open the private link on another device to add this short link to its list. Anyone who has it can change or delete the link, so share it with care.' }), el('p', {}, b)]; });
-  const gone = show('delete', async () => { const yes = btn('Delete for good', async () => { yes.disabled = true; try { await ask('/api/links/' + encodeURIComponent(l.code), { method: 'DELETE', key }); store.drop(l.code); node.remove(); if (!store.get().length) mine(); } catch (x) { panel.textContent = x.message; } }); return [el('p', { textContent: `${bare(nice(l.short))} will stop working, and its clicks will be erased. This cannot be undone.` }), el('p', {}, yes)]; });
+  const gone = show('delete', async () => { const yes = btn('Delete for good', async () => { yes.disabled = true; try { await ask('/api/links/' + encodeURIComponent(l.code), { method: 'DELETE', key }); if (key) store.drop(l.code); node.remove(); if (!$('list').querySelector('.item')) mine(); } catch (x) { panel.textContent = x.message; } }); return [el('p', { textContent: `${bare(nice(l.short))} will stop working, and its clicks will be erased. This cannot be undone.` }), el('p', {}, yes)]; });
   const c = btn('Copy', () => copy(l.short, c));
-  node.append(el('div', { className: 'top' }, el('h2', {}, el('a', { href: l.short + '+', textContent: bare(nice(l.short)) })), total), to, el('div', { className: 'acts' }, c, btn('Clicks', stats), btn('QR code', show('qr', async () => { const b = el('div'); await drawQR(b, l.short, l.code); return [b]; })), btn('Change', change), btn('Private link', secret), btn('Delete', gone)), panel);
+  node.append(el('div', { className: 'top' }, el('h2', {}, el('a', { href: l.short + '+', textContent: bare(nice(l.short)) })), total), to, el('div', { className: 'acts' }, c, btn('Clicks', stats), btn('QR code', show('qr', async () => { const b = el('div'); await drawQR(b, l.short, l.code); return [b]; })), btn('Change', change), key ? btn('Private link', secret) : null, btn('Delete', gone)), panel);
   node.stats = stats; return node;
 }
-async function mine() {
+const goTo = path => { location.href = path; };
+const plain = (textContent, onclick, className = '') => el('button', { type: 'button', textContent, onclick, className });
+
+function mine() {
   let want = ''; try { want = decodeURIComponent(location.hash.slice(1)); } catch { /* not ours */ }
   const m = want.match(/^(.+)\.([A-Za-z0-9]{24})$/); if (m) { store.add(m[1], m[2]); want = m[1]; history.replaceState(null, '', '/links#' + encodeURIComponent(want)); }
-  const all = store.get(), box = $('list'); if (!all.length) { box.replaceChildren(el('p', {}, 'Links you make will be listed here. ', el('a', { href: '/', textContent: 'Shorten your first link' }), '.')); return; }
+  const held = el('div'), here = el('div'), local = store.get(); $('list').replaceChildren(held, here); say();
+  $('where').replaceChildren(...user ? [`In your account, ${user}. Sign in with this email on any device to see them.`] : ['This list is kept in this browser only. ', ...on ? [el('a', { href: '/account', textContent: 'Sign in' }), ' to see your links on every device.'] : ['To use a link on another device, open it here and copy its private link.']]);
+  if (user) account(held, local.some(x => x.code === want) ? '' : want);
+  if (local.length) inBrowser(here, local, want); else if (!user) here.append(el('p', {}, 'Links you make will be listed here. ', el('a', { href: '/', textContent: 'Shorten your first link' }), '.'));
+}
+
+async function account(box, want) { // every link the account holds
+  const find = el('input', { type: 'search', id: 'find', autocomplete: 'off', oninput: () => { clearTimeout(find.t); find.t = setTimeout(() => load(true), 300); } }), sort = el('select', { id: 'sort', onchange: () => load(true) }, el('option', { value: 'new', textContent: 'Newest' }), el('option', { value: 'clicks', textContent: 'Most clicks' }));
+  const top = el('div'), tools = el('div', { className: 'tools', hidden: true }, el('div', {}, el('label', { htmlFor: 'find', textContent: 'Find a link' }), find), el('div', {}, el('label', { htmlFor: 'sort', textContent: 'Show first' }), sort)), rows = el('div'); let from = 0, turn = 0;
+  const load = async fresh => {
+    const now = ++turn; if (fresh) from = 0; let d;
+    try { d = await ask('/api/links?' + new URLSearchParams({ from, sort: sort.value, find: find.value.trim(), first: want }), { method: 'GET' }); } catch (x) { if (x.status === 401) goTo('/account'); else say(x.message); return; }
+    if (now !== turn) return; if (fresh) rows.replaceChildren(); else if (rows.lastChild?.nodeName === 'BUTTON') rows.lastChild.remove();
+    if (d.all) { tools.hidden = d.all.links < 2; top.replaceChildren(!d.all.links ? '' : el('p', { className: 'sums', textContent: `${num(d.all.links)} ${d.all.links === 1 ? 'link' : 'links'}, ${clicks(d.all.clicks)}` }), ...d.all.clicks ? [el('div', { className: 'panel' }, chart(d.all))] : []); }
+    for (const l of d.links) { const n = item(l); rows.append(n); if (l.code === want) { n.stats(); want = ''; } }
+    if (!rows.children.length) rows.append(el('p', {}, ...find.value.trim() ? ['No link matches that.'] : ['No links in your account yet. ', el('a', { href: '/', textContent: 'Shorten a link' }), '.']));
+    from += d.links.length; if (d.more) rows.append(plain('Show more', () => load(false)));
+  };
+  box.replaceChildren(top, tools, rows); await load(true);
+}
+
+function inBrowser(box, all, want) { // links made here without an account
+  if (user) {
+    const add = plain('Add to my account', async () => { add.disabled = true; try { for (let i = 0; i < all.length; i += 40) (await ask('/api/claim', { body: { links: all.slice(i, i + 40) } })).codes.forEach(c => store.drop(c)); mine(); } catch (x) { say(x.message); add.disabled = false; } }, 'main');
+    box.append(el('h2', { className: 'sub', textContent: 'Only in this browser' }), el('p', { textContent: `${all.length === 1 ? 'This link was' : 'These links were'} made here without your account. Add ${all.length === 1 ? 'it' : 'them'} to see ${all.length === 1 ? 'it' : 'them'} on every device. Any private links you copied for ${all.length === 1 ? 'it' : 'them'} will stop working.` }), el('p', {}, add));
+  }
   if (want) all.sort((a, b) => (b.code === want) - (a.code === want));
-  let from = 0; const next = async () => {
+  const rows = el('div'); box.append(rows); let from = 0;
+  const next = async () => {
     const part = all.slice(from, from += 40); let d; try { d = await ask('/api/mine', { body: { links: part } }); } catch (x) { say(x.message); return; }
-    if (box.lastChild?.nodeName === 'BUTTON') box.lastChild.remove();
-    for (const x of part) { const l = d.links.find(l => l.code === x.code); if (!l) continue; const n = item(l, x.key); box.append(n); if (x.code === want) n.stats(); }
-    if (!box.children.length) box.textContent = 'These links have been deleted.'; if (from < all.length) box.append(el('button', { type: 'button', textContent: 'Show more', onclick: next }));
-  }; box.replaceChildren(); next();
+    if (rows.lastChild?.nodeName === 'BUTTON') rows.lastChild.remove();
+    for (const x of part) { const l = d.links.find(l => l.code === x.code); if (!l) { store.drop(x.code); continue; } const n = item(l, x.key); rows.append(n); if (x.code === want) n.stats(); }
+    if (from < all.length) rows.append(plain('Show more', next)); else if (!rows.children.length) { if (user) box.replaceChildren(); else rows.textContent = 'These links were deleted, or moved into an account.'; }
+  }; next();
+}
+
+/* ---- signing in and the profile ---- */
+function signIn() {
+  if (user) return me(); let email = '', busy;
+  if (!on) { $('ask').hidden = true; $('lead').textContent = 'Signing in is not switched on yet. You can still make links without an account.'; return; }
+  const get = async (form, label, fn) => { if (busy) return; busy = true; say(); const b = form.querySelector('.main'), was = b.textContent; b.disabled = true; b.textContent = label; try { await fn(); } catch (x) { say(x.message); } b.disabled = false; b.textContent = was; busy = false; };
+  const mail = () => get($('ask').hidden ? $('enter') : $('ask'), 'Sending', async () => {
+    email = (await ask('/api/login', { body: { email: email || $('email').value } })).email;
+    $('ask').hidden = true; $('enter').hidden = false; $('head').textContent = 'Check your email'; $('lead').textContent = `A 6-digit code is on its way to ${email}. It works for 10 minutes. If it does not arrive, look in spam.`; $('otp').value = ''; $('otp').focus();
+  });
+  $('ask').onsubmit = e => { e.preventDefault(); email = ''; mail(); }; $('again').onclick = mail;
+  $('other').onclick = () => { say(); email = ''; $('enter').hidden = true; $('ask').hidden = false; $('head').textContent = 'Sign in'; $('lead').textContent = 'Enter your email and Kurukku sends you a 6-digit code.'; $('email').focus(); };
+  $('enter').onsubmit = e => { e.preventDefault(); get($('enter'), 'Signing in', async () => { await ask('/api/verify', { body: { email, code: $('otp').value } }); goTo('/links'); await new Promise(() => {}); }); };
+}
+
+async function me() {
+  $('ask').hidden = true; $('head').textContent = 'Profile'; $('lead').hidden = true; const box = $('me'); let d;
+  try { d = await ask('/api/me', { method: 'GET' }); } catch (x) { if (x.status === 401) location.reload(); else say(x.message); return; }
+  const day = t => date(t * 1000, { year: 'numeric', timeZone: undefined }), row = (k, v) => [el('dt', { textContent: k }), el('dd', { textContent: v })];
+  const name = el('input', { id: 'who', value: d.name, maxLength: 60, autocomplete: 'name' }), save = el('button', { className: 'main', textContent: 'Save name' });
+  const form = el('form', { className: 'box', noValidate: true, onsubmit: async e => { e.preventDefault(); say(); save.disabled = true; try { name.value = (await ask('/api/me', { method: 'PATCH', body: { name: name.value } })).name; save.textContent = 'Saved'; setTimeout(() => { save.textContent = 'Save name'; }, 1800); } catch (x) { say(x.message); } save.disabled = false; } }, el('label', { htmlFor: 'who', textContent: 'Your name' }), name, save);
+  const out = which => async () => { try { await ask('/api/logout', { body: { which } }); if (which) me(); else goTo('/'); } catch (x) { say(x.message); } };
+  const end = el('div', { className: 'panel', hidden: true }, el('p', { textContent: `This erases your account and ${d.links === 1 ? 'its link' : `all ${num(d.links)} of its links`}, with their clicks. The short links stop working everywhere, printed QR codes too. This cannot be undone.` }), el('p', {}, plain('Delete my account for good', async e => { e.currentTarget.disabled = true; try { await ask('/api/me', { method: 'DELETE' }); goTo('/'); } catch (x) { say(x.message); } })));
+  if (!d.links) end.firstChild.textContent = 'This erases your account. This cannot be undone.';
+  box.replaceChildren(el('dl', { className: 'facts' }, ...row('Email', d.email), ...row('Links', num(d.links)), ...row('Clicks', num(d.clicks)), ...row('Since', day(d.created))), el('p', {}, el('a', { href: '/links', textContent: 'See your links' })), form,
+    el('h2', { className: 'sub', textContent: 'Signed in on' }), el('ul', { className: 'devices' }, ...d.devices.map(x => el('li', { textContent: `${x.device}, since ${day(x.created)}${x.here ? '. This device.' : ''}` }))),
+    el('div', { className: 'acts' }, plain('Sign out', out()), d.devices.length > 1 ? plain('Sign out other devices', out('others')) : null),
+    el('h2', { className: 'sub', textContent: 'Delete account' }), el('p', { className: 'dim', textContent: 'Erases your email, name and links.' }), plain('Delete account', () => { end.hidden = !end.hidden; }), end);
 }
 
 function report() {
@@ -140,11 +198,11 @@ function report() {
 function admin() {
   const f = $('admin'), draw = d => $('list').replaceChildren(el('p', { className: 'dim', textContent: `${num(d.links)} links, ${clicks(d.clicks)}. Reported links come first.` }), ...d.list.map(l => {
     const b = el('button', { type: 'button', textContent: l.state ? 'Resume' : 'Pause', onclick: () => run(l.state ? 'resume' : 'pause', l.code) });
-    return el('article', { className: 'item' }, el('div', { className: 'top' }, el('h2', {}, el('a', { href: l.short + '+', textContent: bare(nice(l.short)) })), el('strong', { textContent: l.state ? 'Paused' : l.reports ? `${l.reports} reported` : '' })), el('p', { className: 'to', textContent: l.url }), l.why ? el('p', { className: 'to', textContent: 'Reports: ' + l.why }) : null, el('div', { className: 'acts' }, b, l.reports && !l.state ? el('button', { type: 'button', textContent: 'Clear reports', onclick: () => run('resume', l.code) }) : null));
+    return el('article', { className: 'item' }, el('div', { className: 'top' }, el('h2', {}, el('a', { href: l.short + '+', textContent: bare(nice(l.short)) })), el('strong', { textContent: l.state ? 'Paused' : l.reports ? `${l.reports} reported` : '' })), el('p', { className: 'to', textContent: l.url + (l.owner ? ' (made by ' + l.owner + ')' : '') }), l.why ? el('p', { className: 'to', textContent: 'Reports: ' + l.why }) : null, el('div', { className: 'acts' }, b, l.reports && !l.state ? el('button', { type: 'button', textContent: 'Clear reports', onclick: () => run('resume', l.code) }) : null));
   }));
   const run = async (act, code) => { say(); try { draw(await ask('/api/admin', { body: { key: $('key').value, act, code } })); } catch (x) { say(x.message); } };
   f.onsubmit = e => { e.preventDefault(); run('list'); };
 }
 
-({ home, links: mine, report, admin })[page]?.();
+({ home, links: mine, account: signIn, report, admin })[page]?.();
 addEventListener('hashchange', () => { if (page === 'links') mine(); });

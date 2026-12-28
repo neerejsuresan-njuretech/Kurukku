@@ -3,18 +3,12 @@ import C from './config.js';
 import css from '../dist/app.css.txt';
 import app from '../dist/app.fn.js';
 import * as P from './pages.js';
+import * as A from './account.js';
+import { mailOn } from './mail.js';
+import { DAY, LONG, NAME, clean, fail, json, now, random, same, sha, shown, today, tooMany, visitor } from './base.js';
 
-const DAY = 86400, now = () => Math.floor(Date.now() / 1000);
-const enc = new TextEncoder();
-const digest = s => crypto.subtle.digest('SHA-256', enc.encode(s));
-const sha = async s => [...new Uint8Array(await digest(s))].map(b => b.toString(16).padStart(2, '0')).join('');
-const same = async (a, b) => crypto.subtle.timingSafeEqual(await digest(a), await digest(b));
-const random = (n, set) => { let s = ''; while (s.length < n) for (const b of crypto.getRandomValues(new Uint8Array(n * 2))) if (b < 256 - 256 % set.length && s.length < n) s += set[b % set.length]; return s; };
 const EASY = '23456789abcdefghjkmnpqrstuvwxyz'; // no 0/o or 1/i/l, so a code can be read out or typed from paper
-const LONG = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-const fail = (error, status = 400) => json({ error }, status);
 const SAFE = {
   'content-security-policy': "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'strict-transport-security': 'max-age=31536000',
@@ -37,9 +31,6 @@ async function asset(path) {
 }
 
 /* ---- checks ---- */
-const NAME = /^[a-z0-9\u0d00-\u0d7f][a-z0-9_\-\u0d00-\u0d7f\u200c\u200d]{2,39}$/;
-const clean = s => String(s ?? '').trim().normalize('NFC').toLowerCase();
-
 function tidy(raw) { // gives a URL, or a sentence saying what is wrong
   let s = typeof raw === 'string' ? raw.trim() : ''; if (!s) return 'Paste the long link first.';
   if (s.length > 4000) return 'That link is over 4,000 characters, which is too long.';
@@ -61,29 +52,10 @@ async function look(host) { // Cloudflare's family of resolvers has one that blo
   } catch { return 'unknown'; }
 }
 
-async function visitor(env, req) { // the same for one network for one day, and unreadable afterwards
-  const ip = req.headers.get('cf-connecting-ip') || '', day = Math.floor(now() / DAY);
-  const [, , r] = await env.DB.batch([
-    env.DB.prepare('INSERT OR IGNORE INTO salt (day, v) VALUES (?, ?)').bind(day, random(32, LONG)),
-    env.DB.prepare('DELETE FROM salt WHERE day < ?').bind(day),
-    env.DB.prepare('SELECT v FROM salt WHERE day = ?').bind(day),
-  ]);
-  return (await sha(r.results[0].v + (ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip))).slice(0, 32);
-}
-async function tooMany(env, who, what, max) {
-  const hour = Math.floor(now() / 3600);
-  const [r] = await env.DB.batch([
-    env.DB.prepare('INSERT INTO used (who, hour, n) VALUES (?, ?, 1) ON CONFLICT (who, hour) DO UPDATE SET n = n + 1 RETURNING n').bind(what + who, hour),
-    env.DB.prepare('DELETE FROM used WHERE hour < ?').bind(hour - 24),
-  ]);
-  return r.results[0].n > max;
-}
-
 /* ---- the website's requests ---- */
 const until = days => days ? now() + days * DAY : 0;
-const shown = l => ({ code: l.code, short: `https://${C.short}/${l.code}`, url: l.url, created: l.created, expires: l.expires, state: l.state });
 
-async function make(env, req, b) {
+async function make(env, req, b, user) {
   const u = tidy(b.url); if (typeof u === 'string') return fail(u);
   const name = clean(b.name), days = Number(b.days) || 0;
   if (!C.keep.includes(days)) return fail('Choose how long to keep the link from the list.');
@@ -93,24 +65,25 @@ async function make(env, req, b) {
   const seen = await look(u.hostname);
   if (seen === 'none') return fail(`No website was found at ${u.hostname}. Check the spelling.`);
   if (seen === 'bad') return fail(`${u.hostname} is on a list of harmful sites, so it cannot be shortened.`, 403);
-  const key = random(24, LONG), hash = await sha(key), t = now(), expires = until(days);
+  const key = user ? '' : random(24, LONG), hash = user ? '' : await sha(key), t = now(), expires = until(days);
   for (let i = 0; i < (name ? 1 : 6); i++) {
     const code = name || random(i < 3 ? 5 : 7, EASY); if (C.reserved.includes(code)) continue;
-    const r = await env.DB.prepare('INSERT INTO links (code, url, keyhash, created, expires, checked) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (code) DO NOTHING RETURNING *').bind(code, u.href, hash, t, expires, t).first();
+    const r = await env.DB.prepare('INSERT INTO links (code, url, keyhash, created, expires, checked, owner) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (code) DO NOTHING RETURNING *').bind(code, u.href, hash, t, expires, t, user?.id || '').first();
     if (r) return json({ ...shown(r), key });
   }
   return fail(name ? `The name “${name}” is taken. Try another.` : 'No free code was found. Try once more.', 409);
 }
 
-async function owned(env, code, key) {
+async function owned(env, code, key, user) { // by the account that holds it, or by its private key
   const l = await env.DB.prepare('SELECT * FROM links WHERE code = ?').bind(clean(code)).first();
-  return l && l.state !== 3 && typeof key === 'string' && key && await same(l.keyhash, await sha(key)) ? l : null;
+  if (!l || l.state === 3) return null;
+  return (l.owner ? user?.id === l.owner : typeof key === 'string' && key && await same(l.keyhash, await sha(key))) ? l : null;
 }
 
-async function one(env, req, code) {
-  const l = await owned(env, code, req.headers.get('x-key')); if (!l) return fail('This link was not found, or its private key is wrong.', 404);
+async function one(env, req, code, user) {
+  const l = await owned(env, code, req.headers.get('x-key'), user); if (!l) return fail('This link was not found, or it is not yours to change.', 404);
   if (req.method === 'DELETE') {
-    await env.DB.batch([env.DB.prepare("UPDATE links SET state = 3, url = '' WHERE code = ?").bind(l.code), env.DB.prepare('DELETE FROM hits WHERE code = ?').bind(l.code)]);
+    await env.DB.batch([env.DB.prepare("UPDATE links SET state = 3, url = '', keyhash = '', owner = '' WHERE code = ?").bind(l.code), env.DB.prepare('DELETE FROM hits WHERE code = ?').bind(l.code)]);
     return json({ ok: true });
   }
   if (req.method === 'PATCH') {
@@ -130,7 +103,7 @@ async function one(env, req, code) {
 async function mine(env, b) { // click totals for the list kept in a browser
   const ask = Array.isArray(b.links) ? b.links.slice(0, 40) : [];
   const codes = [...new Set(ask.map(x => clean(x?.code)))].filter(c => NAME.test(c)); if (!codes.length) return json({ links: [] });
-  const rows = (await env.DB.prepare(`SELECT * FROM links WHERE state < 3 AND code IN (${codes.map(() => '?').join()})`).bind(...codes).all()).results;
+  const rows = (await env.DB.prepare(`SELECT * FROM links WHERE state < 3 AND owner = '' AND code IN (${codes.map(() => '?').join()})`).bind(...codes).all()).results;
   const live = []; for (const x of ask) { const l = rows.find(r => r.code === clean(x?.code)); if (l && !live.includes(l) && typeof x.key === 'string' && await same(l.keyhash, await sha(x.key))) live.push(l); }
   const sums = live.length ? (await env.DB.prepare(`SELECT code, SUM(n) AS n FROM hits WHERE code IN (${live.map(() => '?').join()}) GROUP BY code`).bind(...live.map(l => l.code)).all()).results : [];
   return json({ links: live.map(l => ({ ...shown(l), total: sums.find(s => s.code === l.code)?.n || 0 })) });
@@ -156,20 +129,30 @@ async function admin(env, req, b) { // off until ADMIN_KEY is set in Cloudflare
   if (b.act === 'resume') await env.DB.batch([env.DB.prepare('UPDATE links SET state = 0, reports = 0 WHERE code = ? AND state < 3').bind(code), env.DB.prepare('DELETE FROM reports WHERE code = ?').bind(code)]);
   const [t, l] = await env.DB.batch([
     env.DB.prepare('SELECT (SELECT COUNT(*) FROM links WHERE state < 3) AS links, (SELECT COALESCE(SUM(n), 0) FROM hits) AS clicks'),
-    env.DB.prepare("SELECT code, url, created, expires, state, reports, (SELECT GROUP_CONCAT(why, ' / ') FROM reports r WHERE r.code = links.code) AS why FROM links WHERE state < 3 ORDER BY (reports > 0 AND state = 0) DESC, created DESC LIMIT 100"),
+    env.DB.prepare("SELECT code, url, created, expires, state, reports, (SELECT GROUP_CONCAT(why, ' / ') FROM reports r WHERE r.code = links.code) AS why, (SELECT email FROM users u WHERE u.id = links.owner) AS owner FROM links WHERE state < 3 ORDER BY (reports > 0 AND state = 0) DESC, created DESC LIMIT 100"),
   ]);
-  return json({ ...t.results[0], list: l.results.map(x => ({ ...shown(x), reports: x.reports, why: x.why })) });
+  return json({ ...t.results[0], list: l.results.map(x => ({ ...shown(x), reports: x.reports, why: x.why, owner: x.owner })) });
 }
 
 async function read(req) { try { if (Number(req.headers.get('content-length')) > 20000) return null; const b = JSON.parse((await req.text()).slice(0, 20000)); return b && typeof b === 'object' ? b : null; } catch { return null; } }
 
 async function api(env, req, url) {
   const from = req.headers.get('origin'); if (from && new URL(from).host !== url.host) return fail('Not allowed from this site.', 403);
-  const m = url.pathname.match(/^\/api\/links\/([^/]+)$/); if (m) { let code; try { code = decodeURIComponent(m[1]); } catch { return fail('Not found.', 404); } return ['GET', 'PATCH', 'DELETE'].includes(req.method) ? one(env, req, code) : fail('Not found.', 404); }
+  const m = url.pathname.match(/^\/api\/links\/([^/]+)$/); if (m) { let code; try { code = decodeURIComponent(m[1]); } catch { return fail('Not found.', 404); } return ['GET', 'PATCH', 'DELETE'].includes(req.method) ? one(env, req, code, await A.session(env, req)) : fail('Not found.', 404); }
+  const path = url.pathname, listing = path === '/api/links' && req.method === 'GET', me = path === '/api/me' && ['GET', 'PATCH', 'DELETE'].includes(req.method);
+  if (listing || me || path === '/api/claim' || path === '/api/logout') {
+    const user = await A.session(env, req); if (!user) return fail('You are signed out. Sign in again.', 401);
+    if (listing) return A.list(env, user, url);
+    const b = req.method === 'GET' || req.method === 'DELETE' ? {} : await read(req); if (!b) return fail('That request could not be read.');
+    if (me) return A.profile(env, req, user, b);
+    if (req.method === 'POST') return path === '/api/claim' ? A.claim(env, user, b) : A.logout(env, user, b);
+  }
   if (req.method !== 'POST') return fail('Not found.', 404);
   const b = await read(req); if (!b) return fail('That request could not be read.');
-  switch (url.pathname) {
-    case '/api/links': return make(env, req, b);
+  switch (path) {
+    case '/api/links': return make(env, req, b, await A.session(env, req));
+    case '/api/login': return A.login(env, req, b);
+    case '/api/verify': return A.verify(env, req, b);
     case '/api/mine': return mine(env, b);
     case '/api/report': return report(env, req, b);
     case '/api/admin': return admin(env, req, b);
@@ -178,7 +161,6 @@ async function api(env, req, url) {
 }
 
 /* ---- the short links ---- */
-const today = () => new Date(Date.now() + 19800e3).toISOString().slice(0, 10); // days are counted in Indian time
 const BOT = /(?<!cu)bot|crawl|spider|preview|facebookexternalhit|whatsapp|slurp|embed|curl|wget|python|headless|monitor/i;
 
 function count(env, req, code) {
@@ -218,10 +200,11 @@ export default {
       if (req.method === 'GET' || req.method === 'HEAD') { const a = await asset(path); if (a) return a; }
       if (url.host === C.short) return req.method === 'GET' || req.method === 'HEAD' ? await go(env, req, ctx, url) : fail('Not found.', 404);
       if (path.startsWith('/api/')) return await api(env, req, url);
-      if (path === '/robots.txt') return new Response(`User-agent: *\nDisallow: /admin\nSitemap: https://${C.main}/sitemap.xml\n`);
-      if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'report', 'privacy', 'terms'].map(p => `<url><loc>https://${C.main}/${p}</loc></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
+      if (path === '/robots.txt') return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /links\nSitemap: https://${C.main}/sitemap.xml\n`);
+      if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'account', 'report', 'privacy', 'terms'].map(p => `<url><loc>https://${C.main}/${p}</loc></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
       const page = P.pages[path.length > 1 ? path.replace(/\/$/, '') : path];
-      return page ? html(page) : html(P.stop('Page not found', 'Kurukku has no page at this address.'), 404);
+      if (page) { const user = await A.session(env, req); return html(P.dress(page, mailOn(env), user), 200, user && { 'cache-control': 'private, no-store' }); }
+      return html(P.stop('Page not found', 'Kurukku has no page at this address.'), 404);
     } catch (e) {
       console.error(JSON.stringify({ message: 'request failed', path, error: String(e?.message || e) }));
       return path.startsWith('/api/') ? fail('Something went wrong on our side. Try again in a minute.', 500) : html(P.stop('Something went wrong', 'Try again in a minute.'), 500);
