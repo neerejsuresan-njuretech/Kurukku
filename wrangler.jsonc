@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "kurukku",
+  "main": "dist/worker.js",
+  "no_bundle": true,
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "build": { "command": "node build.mjs" },
+  "d1_databases": [{ "binding": "DB", "database_name": "kurukku", "database_id": "72e5a739-4492-4992-b2b8-673221b4113e" }],
+  "routes": [
+    { "pattern": "kurukku.njuregroup.in", "custom_domain": true },
+    { "pattern": "k.njuregroup.in", "custom_domain": true }
+  ],
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}
