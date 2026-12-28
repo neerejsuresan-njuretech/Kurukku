@@ -43,4 +43,5 @@ ip = 50; let last; for (let i = 0; i < 41; i++) last = await post('/api/links', 
 is('no address kept', JSON.stringify((await db.prepare('SELECT * FROM used').all()).results).includes('10.0.0'), false);
 for (const q of ['/', '/links', '/report', '/admin', '/privacy', '/terms', '/app.css', '/app.js', '/icon.svg', '/robots.txt', '/sitemap.xml', '/f/overpass.woff2', '/f/qr.js']) is(q, (await f(M + q)).status, 200);
 is('no page', (await f(M + '/constructor')).status, 404); is('csp', (await f(M + '/')).headers.get('content-security-policy'), /default-src 'none'/);
+{ const h = await (await f(M + '/')).text(), d = JSON.parse(h.match(/ld\+json">(.*?)<\/script>/)[1]); is('home data', d.name, 'Kurukku'); is('share picture named', h, /og:image" content="https:\/\/kurukku\.njuregroup\.in\/share\.png"/); const g = await f(M + '/llms.txt'); is('guide for AI tools', g.status + (await g.text()).slice(0, 9), '200# Kurukku'); is('sitemap', await (await f(M + '/sitemap.xml')).text(), /<lastmod>2026-12-29/); is('guide is not on short links', (await f(K + '/llms.txt')).status, 404); }
 console.log(`${n - bad} of ${n} checks passed`); await mf.dispose(); process.exit(bad ? 1 : 0);

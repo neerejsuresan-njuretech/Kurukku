@@ -4,13 +4,13 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<':
 export const icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path fill="#fff" stroke="#16261b" stroke-width="2" d="M5 30V14a11 11 0 0 1 22 0v16z"/><path fill="#ffc20e" stroke="#16261b" stroke-width="2" d="M5 15v-1a11 11 0 0 1 22 0v1z"/><path stroke="#16261b" stroke-width="3" d="M16 19v8"/></svg>';
 const home = `https://${C.main}`;
 
-const shell = (title, body, { page = '', about = '', path = '', index = true, bare = false } = {}) => `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>${about ? `<meta name="description" content="${esc(about)}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}"><meta property="og:url" content="${home}${path}"><meta property="og:site_name" content="Kurukku"><link rel="canonical" href="${home}${path}">` : ''}${index ? '' : '<meta name="robots" content="noindex">'}<meta name="theme-color" content="#a9cf46" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#22381a" media="(prefers-color-scheme:dark)"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="preload" href="/f/overpass.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/app.css"></head><body data-page="${page}"><a class="skip" href="#main">Skip to the page</a><header><a class="brand" href="${home}/">${icon}<b>Kurukku</b><span lang="ml">കുറുക്ക്</span></a>${bare ? '' : '<!--nav-->'}</header><main id="main">${body}</main><footer><p><b>Kurukku</b> is Malayalam for a shortcut. Made by <a href="${C.groupUrl}">${C.group}</a>, ${C.place}.</p><nav aria-label="More"><a href="${home}/ad-free">Ad-free</a><a href="${home}/report">Report a link</a><a href="${home}/privacy">Privacy</a><a href="${home}/terms">Terms</a><a href="${home}/refunds">Refunds</a><a href="mailto:${C.email}">${C.email}</a></nav></footer>${bare ? '' : '<script src="/app.js" defer></script>'}</body></html>`;
+const shell = (title, body, { page = '', about = '', path = '', index = true, bare = false, data = null } = {}) => `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>${about ? `<meta name="description" content="${esc(about)}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(about)}"><meta property="og:url" content="${home}${path}"><meta property="og:type" content="website"><meta property="og:site_name" content="Kurukku"><meta property="og:image" content="${home}/share.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><link rel="canonical" href="${home}${path}">` : ''}${index ? '' : '<meta name="robots" content="noindex">'}${data ? `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', ...data }).replace(/</g, '\\u003c')}</script>` : ''}<meta name="theme-color" content="#a9cf46" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#22381a" media="(prefers-color-scheme:dark)"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="preload" href="/f/overpass.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/app.css"></head><body data-page="${page}"><a class="skip" href="#main">Skip to the page</a><header><a class="brand" href="${home}/">${icon}<b>Kurukku</b><span lang="ml">കുറുക്ക്</span></a>${bare ? '' : '<!--nav-->'}</header><main id="main">${body}</main><footer><p><b>Kurukku</b> is Malayalam for a shortcut. Made by <a href="${C.groupUrl}">${C.group}</a>, ${C.place}.</p><nav aria-label="More"><a href="${home}/ad-free">Ad-free</a><a href="${home}/report">Report a link</a><a href="${home}/privacy">Privacy</a><a href="${home}/terms">Terms</a><a href="${home}/refunds">Refunds</a><a href="mailto:${C.email}">${C.email}</a></nav></footer>${bare ? '' : '<script src="/app.js" defer></script>'}</body></html>`;
 const text = (title, body, o) => shell(`${title} | Kurukku`, `<article class="text"><h1>${title}</h1>${body}</article>`, o);
 
 const fields = '<svg class="fields" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="p1" d="M0 0h330l-60 210L0 260zM560 0h300l40 190-300 70zM0 520l250-60 70 340H0zM640 500l330-80 230 90v290H700z"/><path class="b" d="M-9 262l280-52 330 50 300-72 310 60M332-9l-62 219-22 250 74 350M560-9l42 269 38 240 62 310M858-9l44 197 68 234 30 390M-9 522l256-62 393 40 330-80 240 92"/></svg>';
 const keep = { 0: 'For good', 1: '1 day', 7: '7 days', 30: '30 days', 90: '90 days', 365: '1 year' };
 
-const front = shell('Kurukku: make a long link short', `<section class="hero">${fields}<div class="in">
+const front = shell('Free link shortener with custom names and QR codes | Kurukku', `<section class="hero">${fields}<div class="in">
 <div class="say"><h1>Make a long link short</h1><p>Paste it, give it a name if you like, and share it. It is free, and you do not need an account.</p></div>
 <div class="stone"><div class="cap"><span>${C.short}/</span><output id="cap" for="name">your-name</output></div>
 <form id="make" novalidate><div><label for="url">Long link</label><input id="url" name="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://" maxlength="4000" required></div>
@@ -28,7 +28,7 @@ const front = shell('Kurukku: make a long link short', `<section class="hero">${
 <!--on--><div><dt>One list on every device</dt><dd><a href="/account">Sign in</a> with your email to keep all your links and their clicks together.</dd></div><!--off-->
 <div><dt>A way to look first</dt><dd>Add <b>+</b> to the end of any Kurukku link to see where it goes before you open it.</dd></div></dl>
 <p class="safe">New links are checked against a list of harmful sites, and checked again while people use them. Seen a bad one? <a href="/report">Report it</a>.</p></section>`,
-  { page: 'home', path: '/', about: 'Free short links with your own name, a QR code and click counts. No account needed. By Njure Group, Kerala.' });
+  { page: 'home', path: '/', about: 'Free short links with your own name, a QR code and click counts. No account needed. By Njure Group, Kerala.', data: { '@type': 'WebApplication', name: 'Kurukku', alternateName: 'കുറുക്ക്', url: home + '/', description: 'A free link shortener with custom names, QR codes and click counts.', image: home + '/share.png', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Any', browserRequirements: 'JavaScript', inLanguage: 'en-IN', isAccessibleForFree: true, featureList: ['Custom names', 'QR codes', 'Click counts by day, country and device', 'Links that end by themselves', 'Harmful-site checks'], offers: [{ '@type': 'Offer', price: '0', priceCurrency: 'INR' }, { '@type': 'Offer', name: `${C.adFree.clicks} ad-free clicks`, price: '1', priceCurrency: 'INR' }], publisher: { '@type': 'Organization', name: 'Njure Tech', url: 'https://tech.njuregroup.in', parentOrganization: { '@type': 'Organization', name: C.group, url: C.groupUrl } } } });
 
 const links = shell('My links | Kurukku', `<section class="list"><h1>My links</h1><p class="dim" id="where"></p><p class="err" id="err" role="alert"></p><div id="list" aria-live="polite"></div></section>`, { page: 'links', index: false });
 const report = shell('Report a link | Kurukku', `<section class="list"><h1>Report a link</h1><p class="dim">For links that lead to scams, malware, or anything illegal or abusive. ${C.group} looks at every report.</p><form id="report" class="box" novalidate><label for="code">The short link</label><input id="code" name="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${C.short}/…" required><label for="why">What is wrong with it</label><textarea id="why" name="why" rows="4" maxlength="500" required></textarea><p class="err" id="err" role="alert"></p><button class="main">Send report</button></form></section>`, { page: 'report', path: '/report', about: 'Tell Njure Group about a Kurukku link that leads to a scam, malware or abuse.' });
@@ -67,3 +67,27 @@ main{flex:1;position:relative;display:grid;place-items:center;padding:20px;text-
 <main><p>Opening ${esc(site.name)}</p><iframe src="${site.url}" title="${esc(site.name)}" referrerpolicy="origin" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals"></iframe></main>
 <script nonce="${nonce}">(()=>{const a=document.getElementById('go'),n=document.getElementById('n'),u=a.href,end=Date.now()+${s}e3;a.removeAttribute('href');const f=()=>{const t=Math.ceil((end-Date.now())/1000);if(t>0){n.textContent='opens in '+t;return}clearInterval(i);a.href=u;n.textContent='is opening';location.replace(u)},i=setInterval(f,250);f()})()</script></body></html>`;
 };
+// A short guide for AI tools, at /llms.txt.
+export const guide = `# Kurukku (കുറുക്ക്)
+
+> A free link shortener by Njure Tech, part of ${C.group} in ${C.place}. Kurukku is Malayalam for a shortcut. Short links look like https://${C.short}/your-name.
+
+Website: ${home}
+Contact: ${C.email}
+
+- Making a link is free and needs no account. A link can have its own name, a QR code and an end date.
+- Every link has click counts by day, country, site and device.
+- Signing in with an emailed code keeps all links in one list on every device.
+- Add + to the end of a short link to see where it goes before opening it.
+- New links are checked against a list of harmful sites, and bad ones can be reported.
+- People who open a free link see one of ${C.group}'s own sites for ${C.house.seconds} seconds first. ₹1 makes ${C.adFree.clicks} clicks open straight away. They do not expire.
+
+## Pages
+
+- [Make a short link](${home}/)
+- [Ad-free clicks](${home}/ad-free)
+- [Report a link](${home}/report)
+- [Privacy](${home}/privacy)
+- [Terms](${home}/terms)
+- [Refunds](${home}/refunds)
+`;

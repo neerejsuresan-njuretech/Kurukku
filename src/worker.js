@@ -19,8 +19,9 @@ const html = (body, status = 200, more) => new Response(body, { status, headers:
 
 // Files kept on a public library server, at fixed versions, passed on from this address.
 const FILES = {
-  '/f/overpass.woff2': ['@fontsource-variable/overpass@6.0.1/files/overpass-latin-wght-normal.woff2', 'font/woff2'],
-  '/f/qr.js': ['qrcode-generator@2.0.4/dist/qrcode.js', 'text/javascript'],
+  '/f/overpass.woff2': ['npm/@fontsource-variable/overpass@6.0.1/files/overpass-latin-wght-normal.woff2', 'font/woff2'],
+  '/f/qr.js': ['npm/qrcode-generator@2.0.4/dist/qrcode.js', 'text/javascript'],
+  '/share.png': ['gh/neerejsuresan-njuretech/Kurukku@599dd3e74f0a80d1b793f304bda31c3818d25f46/share.png', 'image/png'], // from this repository, at the commit named here
 };
 async function asset(path) {
   const send = (body, type, age = 300) => new Response(body, { headers: { 'content-type': type, 'cache-control': `public, max-age=${age}`, 'x-content-type-options': 'nosniff' } });
@@ -29,7 +30,7 @@ async function asset(path) {
   if (path === '/icon.svg' || path === '/favicon.ico') return send(P.icon, 'image/svg+xml', DAY);
   if (path === '/logo.png') return send(Uint8Array.from(atob(logo), c => c.charCodeAt(0)), 'image/png', 30 * DAY); // shown in emails
   const f = Object.hasOwn(FILES, path) && FILES[path]; if (!f) return null;
-  const r = await fetch('https://cdn.jsdelivr.net/npm/' + f[0], { cf: { cacheEverything: true, cacheTtl: 30 * DAY } });
+  const r = await fetch('https://cdn.jsdelivr.net/' + f[0], { cf: { cacheEverything: true, cacheTtl: 30 * DAY } });
   return r.ok ? send(r.body, f[1], 365 * DAY) : new Response('Not available', { status: 502 });
 }
 
@@ -214,7 +215,9 @@ export default {
       if (url.host === C.short) return req.method === 'GET' || req.method === 'HEAD' ? await go(env, req, ctx, url) : fail('Not found.', 404);
       if (path.startsWith('/api/')) return await api(env, req, url);
       if (path === '/robots.txt') return new Response(`User-agent: *\nDisallow: /admin\nDisallow: /links\nSitemap: https://${C.main}/sitemap.xml\n`);
-      if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'ad-free', 'account', 'report', 'privacy', 'terms', 'refunds'].map(p => `<url><loc>https://${C.main}/${p}</loc></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
+      if (path === '/sitemap.xml') return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', 'ad-free', 'report', 'privacy', 'terms', 'refunds'].map(p => `<url><loc>https://${C.main}/${p}</loc><lastmod>${C.updatedOn}</lastmod></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
+      if (path === '/llms.txt') return new Response(P.guide, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      if (path === `/${C.indexNow}.txt`) return new Response(C.indexNow);
       const page = P.pages[path.length > 1 ? path.replace(/\/$/, '') : path];
       if (page) { const user = await A.session(env, req); return html(P.dress(page, mailOn(env), payOn(env), user), 200, user && { 'cache-control': 'private, no-store' }); }
       return html(P.stop('Page not found', 'Kurukku has no page at this address.'), 404);

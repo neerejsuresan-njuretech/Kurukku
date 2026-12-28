@@ -8,7 +8,8 @@ export default {
   groupUrl: 'https://njuregroup.in',
   email: 'info@njuregroup.in',
   place: 'Kozhikode, Kerala, India',
-  updated: '29 December 2026',
+  updated: '29 December 2026', updatedOn: '2026-12-29', // the same day, for search engines
+  indexNow: 'fe31b8866b4a5b818d9f1202947550fd', // proves to Bing and others that page updates sent with this key come from here. It is public.
   perHour: 40,        // new links from one network in an hour
   mailHost: 'smtp.gmail.com', // sends sign-in codes. For Zoho use smtp.zoho.in, or set SMTP_HOST in Cloudflare.
   mailsPerDay: 300,   // sign-in codes in a day, for everyone together. Gmail stops the mailbox sending at about 500.
