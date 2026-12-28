@@ -1,12 +1,12 @@
-// Sends one plain message through a mail server, over TLS, signed in with an app password.
+// Sends one message, as plain text and as a dressed page, through a mail server, over TLS, signed in with an app password.
 import C from './config.js';
 const enc = new TextEncoder();
 export const mailOn = env => !!(env.SMTP_USER && env.SMTP_PASS);
 
-export async function send(env, to, subject, text) {
+export async function send(env, to, { subject, text, html }) {
   const { connect } = await import('cloudflare:sockets');
   const user = env.SMTP_USER.trim(), pass = env.SMTP_PASS.trim().replace(/^(\S{4}) (\S{4}) (\S{4}) (\S{4})$/, '$1$2$3$4'); // Google shows app passwords with spaces that are not part of them
-  const from = (env.SMTP_FROM || user).trim(), dec = new TextDecoder(); let heard = '', timer;
+  const from = (env.SMTP_FROM || user).trim(), dec = new TextDecoder(), mark = 'kurukku-' + crypto.randomUUID(); let heard = '', timer;
   const socket = connect({ hostname: env.SMTP_HOST || C.mailHost, port: Number(env.SMTP_PORT) || 465 }, { secureTransport: env.TEST_MAIL ? 'off' : 'on', allowHalfOpen: false });
   const w = socket.writable.getWriter(), r = socket.readable.getReader();
   const hear = async ok => { // a reply can take several lines; the last has a space after its number
@@ -22,7 +22,8 @@ export async function send(env, to, subject, text) {
     await say('AUTH PLAIN ' + btoa(String.fromCharCode(...enc.encode(`\0${user}\0${pass}`))), '2');
     await say(`MAIL FROM:<${from}>`, '2'); await say(`RCPT TO:<${to}>`, '2'); await say('DATA', '3');
     await say([`From: Kurukku <${from}>`, `To: <${to}>`, `Reply-To: ${C.group} <${C.email}>`, `Subject: ${subject}`, `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${crypto.randomUUID()}@${C.main}>`,
-      'Auto-Submitted: auto-generated', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: 8bit', '', text.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..'), '.'].join('\r\n'), '2');
+      'Auto-Submitted: auto-generated', 'MIME-Version: 1.0', `Content-Type: multipart/alternative; boundary="${mark}"`, '',
+      ...[['plain', text], ['html', html]].flatMap(([kind, body]) => ['--' + mark, `Content-Type: text/${kind}; charset=utf-8`, 'Content-Transfer-Encoding: 8bit', '', body.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..')]), `--${mark}--`, '.'].join('\r\n'), '2');
     await w.write(enc.encode('QUIT\r\n')).catch(() => {});
   };
   try { await Promise.race([talk(), new Promise((_, no) => { timer = setTimeout(() => no(Error('mail server took too long')), 15000); })]); }

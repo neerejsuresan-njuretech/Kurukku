@@ -1,5 +1,6 @@
 // Signing in with a code sent by email, the profile, and the list of links an account holds.
 import C from './config.js';
+import { letter } from './letter.js';
 import { mailOn, send } from './mail.js';
 import { left } from './pay.js';
 import { DAY, LONG, clean, fail, json, now, random, same, sha, shown, today, tooMany, visitor, NAME } from './base.js';
@@ -28,7 +29,7 @@ export async function login(env, req, b) {
     env.DB.prepare('INSERT INTO codes (email, hash, tries, sent, expires) VALUES (?1, ?2, 0, ?3, ?4) ON CONFLICT (email) DO UPDATE SET hash = ?2, tries = 0, sent = ?3, expires = ?4').bind(email, await sha(email + ':' + code), t, t + 600),
   ]);
   try {
-    await send(env, email, `${code} is your Kurukku sign-in code`, `Your sign-in code for Kurukku is ${code}\n\nEnter it at https://${C.main}/account within 10 minutes.\n\nNobody from ${C.group} will ever ask you for this code. If you did not try to sign in, ignore this email and nothing will happen.\n\nKurukku, by ${C.group}\nhttps://${C.main}\n`);
+    await send(env, email, letter(code));
   } catch (e) {
     console.error(JSON.stringify({ message: 'sign-in email failed', error: String(e?.message || e) }));
     await env.DB.prepare('DELETE FROM codes WHERE email = ?').bind(email).run();

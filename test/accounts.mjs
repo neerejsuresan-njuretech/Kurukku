@@ -12,7 +12,11 @@ const signIn = async (email, ua) => { ip++; await db.prepare('UPDATE codes SET s
 // the email
 is('bad email', (await call('POST', '/api/login', { email: 'nope' })).s, 400); for (const e of ['a@b', 'a b@c.in', 'a@b.in\r\nRCPT TO:<x@y.in>', '<a@b.in>', 'a@b.in,c@d.in']) is('refuse ' + JSON.stringify(e), (await call('POST', '/api/login', { email: e })).s, 400); is('nothing sent', box.length, 0);
 let r = await call('POST', '/api/login', { email: ' Asha@Example.com ' }); is('sent', r.s, 200); is('one mail', box.length, 1); const m = box[0];
-is('to', m.RCPT, 'RCPT TO:<asha@example.com>'); is('from', m.MAIL, 'MAIL FROM:<sender@example.com>'); is('app password without spaces', m.auth, '\0sender@example.com\0abcdefghijklmnop'); is('says who', m.text, /From: Kurukku <sender@example.com>/); is('code twice', m.text.split(codeFor()).length, 3); is('code not in answer', JSON.stringify(r).includes(codeFor()), false);
+is('to', m.RCPT, 'RCPT TO:<asha@example.com>'); is('from', m.MAIL, 'MAIL FROM:<sender@example.com>'); is('app password without spaces', m.auth, '\0sender@example.com\0abcdefghijklmnop'); is('says who', m.text, /From: Kurukku <sender@example.com>/); is('code in subject, text and page', m.text.split(codeFor()).length, 4);
+{ const [, mark] = m.text.match(/boundary="([^"]+)"/), parts = m.text.split('--' + mark); is('two versions', parts.length, 4); is('ends properly', parts[3].trim(), '--'); is('plain first', parts[1], /^\nContent-Type: text\/plain; charset=utf-8\nContent-Transfer-Encoding: 8bit\n\nYour sign-in code for Kurukku is \d{6}\n/); is('then the page', parts[2], /^\nContent-Type: text\/html[^]*<!doctype html>[^]*കുറുക്ക്[^]*<\/html>/);
+  is('no line too long', Math.max(...m.text.split('\n').map(l => Buffer.byteLength(l))) < 900, true); is('nothing unfilled', /undefined|\$\{|\[object/.test(m.text), false); is('only our addresses', [...parts[2].matchAll(/(?:src|href)="(?:https:\/\/|mailto:)([^/"]+)/g)].every(x => /(^|[.@])njuregroup\.in$/.test(x[1])), true); is('no script in it', /<script|<form/i.test(m.text), false); }
+{ const l = await f(M + '/logo.png'); is('logo', l.status + l.headers.get('content-type') + Buffer.from(await l.arrayBuffer()).subarray(1, 4), '200image/pngPNG'); }
+ is('code not in answer', JSON.stringify(r).includes(codeFor()), false);
 is('too soon', (await call('POST', '/api/login', { email: 'asha@example.com' })).s, 429);
 is('code kept scrambled', JSON.stringify(await db.prepare('SELECT * FROM codes').first()).includes(codeFor()), false);
 // codes

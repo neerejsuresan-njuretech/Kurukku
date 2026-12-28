@@ -32,7 +32,7 @@ and everything else works. In Cloudflare: Workers & Pages, kurukku, Settings, Va
 | `SMTP_PASS` | its app password, not its normal password |
 | `SMTP_HOST` | only if it is not Gmail or Google Workspace. Zoho India: `smtp.zoho.in` |
 
-Port 465 is used. `SMTP_FROM` (another sender address) and `SMTP_PORT` can be set too. Never put any of these in this repository.
+Port 465 is used. `SMTP_FROM` (another sender address) and `SMTP_PORT` can be set too. Never put any of these in this repository. The email itself, with its wording and colours, is in `src/letter.js`.
 At most 300 codes are sent in a day (`mailsPerDay` in `src/config.js`), so the mailbox stays under Gmail's own limit.
 
 Links made while signed in belong to the account and have no private key. Links made without an account stay in the browser until

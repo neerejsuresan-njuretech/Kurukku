@@ -4,6 +4,7 @@ import css from '../dist/app.css.txt';
 import app from '../dist/app.fn.js';
 import * as P from './pages.js';
 import * as A from './account.js';
+import { logo } from './letter.js';
 import { mailOn } from './mail.js';
 import { left, ours, payOn, spend, told } from './pay.js';
 import { DAY, LONG, NAME, clean, fail, json, now, random, same, sha, shown, today, tooMany, visitor } from './base.js';
@@ -26,6 +27,7 @@ async function asset(path) {
   if (path === '/app.css') return send(css, 'text/css; charset=utf-8');
   if (path === '/app.js') return send(`(${app})()`, 'text/javascript; charset=utf-8');
   if (path === '/icon.svg' || path === '/favicon.ico') return send(P.icon, 'image/svg+xml', DAY);
+  if (path === '/logo.png') return send(Uint8Array.from(atob(logo), c => c.charCodeAt(0)), 'image/png', 30 * DAY); // shown in emails
   const f = Object.hasOwn(FILES, path) && FILES[path]; if (!f) return null;
   const r = await fetch('https://cdn.jsdelivr.net/npm/' + f[0], { cf: { cacheEverything: true, cacheTtl: 30 * DAY } });
   return r.ok ? send(r.body, f[1], 365 * DAY) : new Response('Not available', { status: 502 });
