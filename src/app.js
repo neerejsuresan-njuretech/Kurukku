@@ -1,5 +1,5 @@
 // What runs in the visitor's browser.
-import { adFree as AD, short as START } from './shared.js';
+import { adFree as AD, seconds as WAIT, short as START } from './shared.js';
 
 const $ = id => document.getElementById(id), { page, in: user, on, pay } = document.body.dataset; // user is the signed-in email, or empty
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
@@ -67,7 +67,7 @@ function home() {
       made = await ask('/api/links', { body: { url: long, name: $('name').value, days: $('days').value } });
       const kept = made.key ? store.add(made.code, made.key) : true, short = bare(made.short);
       cap(made.code); $('got').textContent = short; $('to').textContent = 'Goes to ' + (bare(made.url).length > 90 ? bare(made.url).slice(0, 90) + '…' : bare(made.url)) + (kept ? '' : '. This browser is not saving data, so the link cannot be changed later.');
-      $('ads').replaceChildren(...made.left === null ? [] : made.left ? [`Opens straight away. ${num(made.left)} ad-free clicks left.`] : ['People see Njure Group\u2019s sites for 5 seconds first. ', el('a', { href: '/ad-free', textContent: `Skip that, ₹1 for ${AD.clicks} clicks` }), '.']);
+      $('ads').replaceChildren(...made.left === null ? [] : made.left ? [`Opens straight away. ${num(made.left)} ad-free clicks left.`] : [`People see one of Njure Group\u2019s sites for ${WAIT} seconds first. `, el('a', { href: '/ad-free', textContent: `Skip that, ₹1 for ${AD.clicks} clicks` }), '.']);
       $('see').href = '/links#' + encodeURIComponent(made.code); $('see').hidden = !kept; f.hidden = true; $('done').hidden = false; $('qrbox').hidden = true; $('qr').setAttribute('aria-expanded', 'false'); $('got').focus({ preventScroll: true });
       steer({ n: bend.n, wide: 0 }); $('bends').textContent = `${num(long.length)} characters down to ${short.length}.`; $('fact').textContent = 'No bends left.';
     } catch (x) { say(x.message); (/name/i.test(x.message) && x.status === 409 ? $('name') : $('url')).focus(); }

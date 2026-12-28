@@ -197,9 +197,9 @@ async function go(env, req, ctx, url) {
   if (peek || l.reports >= C.reportsToWarn) return html(P.peek(l, !peek), 200, quiet);
   if (person(req)) {
     ctx.waitUntil(count(env, req, l.code));
-    if (!ours(l.url) && !await spend(env, l.owner)) { // free: a short page about the group's own sites comes first
-      const nonce = random(20, LONG), ads = [...C.house.ads]; while (ads.length > C.house.show) ads.splice(crypto.getRandomValues(new Uint8Array(1))[0] % ads.length, 1);
-      return html(P.ads(l, ads, nonce), 200, { ...quiet, 'content-security-policy': `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` });
+    if (!ours(l.url) && !await spend(env, l.owner)) { // free: one of the group's own sites comes first
+      const nonce = random(20, LONG), site = C.house.sites[crypto.getRandomValues(new Uint32Array(1))[0] % C.house.sites.length], d = C.house.domain;
+      return html(P.visit(l, site, nonce), 200, { ...quiet, 'content-security-policy': `default-src 'none'; frame-src https://${d} https://*.${d}; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` });
     }
   }
   return new Response(null, { status: 302, headers: { location: l.url, ...quiet } });

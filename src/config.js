@@ -1,6 +1,6 @@
 // Everything you are likely to change lives here.
-// The short address and the ad-free price are in shared.js.
-import { adFree, short } from './shared.js';
+// The short address, the ad-free price and the free wait are in shared.js.
+import { adFree, seconds, short } from './shared.js';
 export default {
   short, adFree,
   main: 'kurukku.njuregroup.in', // the website
@@ -15,14 +15,14 @@ export default {
   signedInDays: 90,   // how long a device stays signed in
   reportsToWarn: 3,   // after this many reports, visitors see where a link goes before it opens
   keep: [0, 1, 7, 30, 90, 365], // days a link can last. 0 is for good.
-  // Free links show these for a few seconds before they open. Three are picked each time.
-  house: { domain: 'njuregroup.in', seconds: 5, show: 3, ads: [
-    { name: 'Kadalas', text: '30 free PDF and photo tools. Your files stay on your device.', url: 'https://kadalas.njuregroup.in' },
-    { name: 'Funzone', text: '45 free games to play alone or with friends.', url: 'https://funzone.njuregroup.in' },
-    { name: 'Ludo with friends', text: 'Open a table, send the link and roll.', url: 'https://ludo.njuregroup.in' },
-    { name: 'Dozo', text: 'Rent what you need, or find a helper nearby. Open trial.', url: 'https://dozo.njuregroup.in' },
-    { name: 'Vastrathalam', text: 'Kerala handlooms and Kasavu sarees, online.', url: 'https://vastrathalam.njuregroup.in' },
-    { name: 'SCRIBBLE-IT', text: 'Free, open-source IT service management.', url: 'https://scribbleit.njuregroup.in' },
+  // A free link opens one of these real sites first, picked at random, with a countdown on top.
+  // A site only shows if its own headers let https://k.njuregroup.in frame it. Kadalas and Funzone do not yet.
+  house: { domain: 'njuregroup.in', seconds, sites: [
+    { name: 'Ludo with friends', url: 'https://ludo.njuregroup.in/' },
+    { name: 'Njure Group', url: 'https://njuregroup.in/' },
+    { name: 'Dozo', url: 'https://dozo.njuregroup.in/' },
+    { name: 'Vastrathalam', url: 'https://vastrathalam.njuregroup.in/' },
+    { name: 'SCRIBBLE-IT', url: 'https://scribbleit.njuregroup.in/' },
   ] },
   // Names nobody can take for a short link.
   reserved: 'admin api www app login help support report privacy terms refunds ad-free ads links account profile signin signup home about contact kurukku njure njuregroup njuretech dozo kadalas ludo funzone scribbleit vastrathalam play neerej'.split(' '),

@@ -40,8 +40,9 @@ the person adds them.
 
 ## Ads and ad-free clicks
 
-A free link shows three of Njure Group's sites for 5 seconds, then opens (`house` in `src/config.js`). Bots and link previews go
-straight through, and so do links to njuregroup.in sites. ₹1 buys an account 100 clicks that skip the page.
+A free link opens one of Njure Group's real sites for 10 seconds with a countdown on top, then goes on (`house` in `src/config.js`).
+A site can only be shown if its headers allow `frame-ancestors https://k.njuregroup.in`. Bots and link previews go
+straight through, and so do links to njuregroup.in sites. ₹1 buys an account 100 clicks that skip this.
 
 Buyers pay on a Razorpay **payment page** at `https://pages.razorpay.com/kurukku` (`src/shared.js`). Razorpay then calls
 `https://kurukku.njuregroup.in/api/razorpay`, and the clicks appear in the account. No Razorpay API keys are used.
