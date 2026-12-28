@@ -16,11 +16,10 @@ export default {
   reportsToWarn: 3,   // after this many reports, visitors see where a link goes before it opens
   keep: [0, 1, 7, 30, 90, 365], // days a link can last. 0 is for good.
   // A free link opens one of these real sites first, picked at random, with a countdown on top.
-  // A site only shows if its own headers let https://k.njuregroup.in frame it. Kadalas and Funzone do not yet.
+  // A site only shows if its own headers let https://k.njuregroup.in frame it. Kadalas, Funzone and Dozo do not yet.
   house: { domain: 'njuregroup.in', seconds, sites: [
     { name: 'Ludo with friends', url: 'https://ludo.njuregroup.in/' },
     { name: 'Njure Group', url: 'https://njuregroup.in/' },
-    { name: 'Dozo', url: 'https://dozo.njuregroup.in/' },
     { name: 'Vastrathalam', url: 'https://vastrathalam.njuregroup.in/' },
     { name: 'SCRIBBLE-IT', url: 'https://scribbleit.njuregroup.in/' },
   ] },
