@@ -225,3 +225,16 @@ function admin() {
 
 ({ home, links: mine, account: signIn, adfree, report, admin })[page]?.();
 addEventListener('hashchange', () => { if (page === 'links') mine(); });
+
+/* ---- ad spaces: a Google ad replaces our own card when the space is about to be seen, and the card returns if there is none ---- */
+if (window.top === window.self && 'IntersectionObserver' in window) {
+  const show = box => {
+    const own = [...box.childNodes], ins = el('ins', { className: 'adsbygoogle' }), back = () => { if (box.contains(ins)) box.replaceChildren(...own); };
+    Object.assign(ins.dataset, { adClient: box.dataset.client, adSlot: box.dataset.slot, fullWidthResponsive: 'false' }); box.replaceChildren(el('small', { textContent: 'Advertisement' }), ins);
+    new MutationObserver(() => { if (ins.dataset.adStatus === 'unfilled') back(); }).observe(ins, { attributes: true });
+    setTimeout(() => { if (!ins.dataset.adStatus && !ins.firstElementChild) back(); }, 8000);
+    try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch { back(); }
+  };
+  const near = new IntersectionObserver(list => list.forEach(x => { if (x.isIntersecting) { near.unobserve(x.target); show(x.target); } }), { rootMargin: '200px' });
+  document.querySelectorAll('.ad[data-slot]').forEach(b => near.observe(b));
+}

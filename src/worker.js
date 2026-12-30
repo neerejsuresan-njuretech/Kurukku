@@ -15,6 +15,9 @@ const SAFE = {
   'content-security-policy': "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
   'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'strict-transport-security': 'max-age=31536000',
 };
+const GOOGLE = 'https://*.googlesyndication.com https://*.doubleclick.net https://*.googleadservices.com https://*.googletagservices.com https://*.adtrafficquality.google https://*.google.com https://*.google.co.in https://*.gstatic.com';
+// Pages with ad spaces also let Google's ad scripts in. The rest keep the strict rule above.
+const adRule = nonce => `default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-${nonce}' 'unsafe-eval' ${GOOGLE}; font-src 'self' data: https:; img-src 'self' data: blob: https:; connect-src 'self' https:; frame-src https:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`;
 const html = (body, status = 200, more) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...SAFE, ...more } });
 
 // Files kept on a public library server, at fixed versions, passed on from this address.
@@ -219,7 +222,7 @@ export default {
       if (path === '/llms.txt') return new Response(P.guide, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
       if (path === `/${C.indexNow}.txt`) return new Response(C.indexNow);
       const page = P.pages[path.length > 1 ? path.replace(/\/$/, '') : path];
-      if (page) { const user = await A.session(env, req); return html(P.dress(page, mailOn(env), payOn(env), user), 200, user && { 'cache-control': 'private, no-store' }); }
+      if (page) { const user = await A.session(env, req); const ads = page.includes('<aside class="ad"'), nonce = ads && random(20, LONG), out = P.dress(page, mailOn(env), payOn(env), user); return html(ads ? out.replaceAll('<script', `<script nonce="${nonce}"`) : out, 200, { ...(user && { 'cache-control': 'private, no-store' }), ...(ads && { 'content-security-policy': adRule(nonce) }) }); }
       return html(P.stop('Page not found', 'Kurukku has no page at this address.'), 404);
     } catch (e) {
       console.error(JSON.stringify({ message: 'request failed', path, error: String(e?.message || e) }));
