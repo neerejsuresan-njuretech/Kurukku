@@ -228,8 +228,9 @@ addEventListener('hashchange', () => { if (page === 'links') mine(); });
 
 /* ---- ad spaces: a Google ad replaces our own card when the space is about to be seen, and the card returns if there is none ---- */
 if (window.top === window.self && location.hostname === 'kurukku.njuregroup.in' && 'IntersectionObserver' in window) {
-  const native = { article: { adFormat: 'fluid', adLayout: 'in-article' }, grid: { adFormat: 'autorelaxed', matchedContentUiType: 'image_sidebyside,image_stacked', matchedContentRowsNum: '3,1', matchedContentColumnsNum: '1,4' } };
+  const native = { article: { adFormat: 'fluid', adLayout: 'in-article' }, grid: { adFormat: 'autorelaxed' } };
   const show = box => {
+    if (box.dataset.kind === 'grid' && innerWidth < 760) { box.dataset.kind = 'page'; box.dataset.slot = box.dataset.small; } // on phones the grid would be several screens tall
     const own = [...box.childNodes], ins = el('ins', { className: 'adsbygoogle' }), back = () => { if (box.contains(ins)) box.replaceChildren(...own); };
     Object.assign(ins.dataset, { adClient: box.dataset.client, adSlot: box.dataset.slot, ...(native[box.dataset.kind] || { fullWidthResponsive: 'false' }) }); box.classList.add('live'); box.replaceChildren(el('small', { textContent: 'Advertisement' }), ins);
     new MutationObserver(() => { if (ins.dataset.adStatus === 'unfilled') back(); }).observe(ins, { attributes: true });
