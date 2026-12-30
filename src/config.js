@@ -24,9 +24,9 @@ export default {
     { name: 'Vastrathalam', url: 'https://vastrathalam.njuregroup.in/' },
     { name: 'SCRIBBLE-IT', url: 'https://scribbleit.njuregroup.in/' },
   ] },
-  // Google AdSense. `slot` is the number of one display ad unit. While it is empty, the ad spaces show the sites below.
+  // Google AdSense. `units` are the ad units: page for display, article between text, grid at the end of a page. When Google has no ad, our own card stays.
   // Keep Auto ads off in AdSense: they can cover the page, and could show inside the sites that free links open.
-  adsense: { client: 'ca-pub-4218246922780517', slot: '' },
+  adsense: { client: 'ca-pub-4218246922780517', units: { page: '9256288193', article: '4705834941', grid: '6658667133' } },
   // Names nobody can take for a short link.
   reserved: 'admin api www app login help support report privacy terms refunds ad-free ads links account profile signin signup home about contact kurukku njure njuregroup njuretech dozo kadalas ludo funzone scribbleit vastrathalam play neerej'.split(' '),
   // Links from these are already short, and hide where they lead.

@@ -227,10 +227,11 @@ function admin() {
 addEventListener('hashchange', () => { if (page === 'links') mine(); });
 
 /* ---- ad spaces: a Google ad replaces our own card when the space is about to be seen, and the card returns if there is none ---- */
-if (window.top === window.self && 'IntersectionObserver' in window) {
+if (window.top === window.self && location.hostname === 'kurukku.njuregroup.in' && 'IntersectionObserver' in window) {
+  const native = { article: { adFormat: 'fluid', adLayout: 'in-article' }, grid: { adFormat: 'autorelaxed' } };
   const show = box => {
     const own = [...box.childNodes], ins = el('ins', { className: 'adsbygoogle' }), back = () => { if (box.contains(ins)) box.replaceChildren(...own); };
-    Object.assign(ins.dataset, { adClient: box.dataset.client, adSlot: box.dataset.slot, fullWidthResponsive: 'false' }); box.replaceChildren(el('small', { textContent: 'Advertisement' }), ins);
+    Object.assign(ins.dataset, { adClient: box.dataset.client, adSlot: box.dataset.slot, ...(native[box.dataset.kind] || { fullWidthResponsive: 'false' }) }); box.classList.add('live'); box.replaceChildren(el('small', { textContent: 'Advertisement' }), ins);
     new MutationObserver(() => { if (ins.dataset.adStatus === 'unfilled') back(); }).observe(ins, { attributes: true });
     setTimeout(() => { if (!ins.dataset.adStatus && !ins.firstElementChild) back(); }, 8000);
     try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch { back(); }
